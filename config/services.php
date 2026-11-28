@@ -60,6 +60,20 @@ return [
             explode(',', (string) env('ALLOWED_EXTERNAL_HOSTS', 'justus.co.id,www.justus.co.id,staging.justus.co.id,play.google.com,apps.apple.com'))
         ))),
         'outlet_landing_preview_key' => (string) env('JUSTUS_KUNEST_PREVIEW_KEY', ''),
+        /**
+         * Hide specific outlets on Justus Kunest web only (ERP/status tetap A).
+         * Comma-separated IDs and/or exact outlet names (case-insensitive).
+         * Example IDs: 12,34
+         * Example names: Justus Steakhouse Cibubur
+         */
+        'hidden_outlet_ids' => array_values(array_filter(array_map(
+            static fn ($id) => (int) trim((string) $id),
+            explode(',', (string) env('JUSTUS_WEB_HIDDEN_OUTLET_IDS', ''))
+        ), static fn ($id) => $id > 0)),
+        'hidden_outlet_names' => array_values(array_filter(array_map(
+            static fn ($name) => strtolower(trim((string) $name)),
+            explode(',', (string) env('JUSTUS_WEB_HIDDEN_OUTLET_NAMES', 'Justus Steakhouse Cibubur'))
+        ))),
     ],
 
     'recaptcha' => [

@@ -49,18 +49,22 @@ class SitePageController extends Controller
         $banners = $this->erp->get('web-profile/banners');
         $brandsPayload = $this->erp->get('mobile/member/brands', ['include_fc' => 1]);
         $list = is_array($brandsPayload['data'] ?? null) ? $brandsPayload['data'] : [];
-        $brands = collect($list)->map(function ($item) {
-            if (! is_array($item)) {
-                return null;
-            }
-            $id = (int) ($item['id'] ?? 0);
-            if ($id <= 0) {
-                return $item;
-            }
-            $detail = $this->erp->get('mobile/member/brands/'.$id);
-            $detailData = is_array($detail['data'] ?? null) ? $detail['data'] : null;
-            return $detailData ?: $item;
-        })->filter(fn ($row) => is_array($row))->values()->all();
+        $brands = collect($list)
+            ->filter(fn ($item) => is_array($item) && ! $this->isOutletHiddenFromWeb($item))
+            ->map(function ($item) {
+                $id = (int) ($item['id'] ?? 0);
+                if ($id <= 0) {
+                    return $item;
+                }
+                $detail = $this->erp->get('mobile/member/brands/'.$id);
+                $detailData = is_array($detail['data'] ?? null) ? $detail['data'] : null;
+                $resolved = $detailData ?: $item;
+
+                return is_array($resolved) && ! $this->isOutletHiddenFromWeb($resolved) ? $resolved : null;
+            })
+            ->filter(fn ($row) => is_array($row))
+            ->values()
+            ->all();
 
         $landingSlugs = [];
         $landingsIndex = $this->erp->getFresh('web-profile/outlet-landings');
@@ -71,7 +75,7 @@ class SitePageController extends Controller
                 }
                 $outletId = (int) ($row['outlet_id'] ?? 0);
                 $slug = (string) ($row['slug'] ?? '');
-                if ($outletId > 0 && $slug !== '') {
+                if ($outletId > 0 && $slug !== '' && ! $this->isOutletHiddenFromWeb(['id' => $outletId])) {
                     $landingSlugs[(string) $outletId] = $slug;
                 }
             }
@@ -94,7 +98,7 @@ class SitePageController extends Controller
         }
 
         $payload = $this->erp->getFresh('web-profile/outlet-landings/'.$slug, $query);
-        if (! is_array($payload) || empty($payload['slug'])) {
+        if (! is_array($payload) || empty($payload['slug']) || $this->isOutletHiddenFromWeb($payload)) {
             abort(404);
         }
 
@@ -389,7 +393,7 @@ class SitePageController extends Controller
         $list = is_array($payload['data'] ?? null) ? $payload['data'] : [];
         $outlets = collect($list)
             ->map(function ($b) {
-                if (! is_array($b)) {
+                if (! is_array($b) || $this->isOutletHiddenFromWeb($b)) {
                     return null;
                 }
                 $id = (int) ($b['id'] ?? 0);
@@ -499,6 +503,33 @@ class SitePageController extends Controller
                 'sections' => $sections !== [] ? $sections : $fallback['sections'],
             ],
         ]);
+    }
+
+    /**
+     * Web-only hide: keeps outlet usable in YmsoftERP (status stays A).
+     *
+     * @param  array<string, mixed>  $outlet
+     */
+    private function isOutletHiddenFromWeb(array $outlet): bool
+    {
+        $id = (int) ($outlet['id'] ?? $outlet['outlet_id'] ?? 0);
+        $hiddenIds = config('services.ymsofterp.hidden_outlet_ids', []);
+        if ($id > 0 && is_array($hiddenIds) && in_array($id, $hiddenIds, true)) {
+            return true;
+        }
+
+        $name = strtolower(trim((string) ($outlet['name'] ?? $outlet['outlet_name'] ?? '')));
+        $hiddenNames = config('services.ymsofterp.hidden_outlet_names', []);
+        if ($name !== '' && is_array($hiddenNames)) {
+            foreach ($hiddenNames as $hiddenName) {
+                $needle = strtolower(trim((string) $hiddenName));
+                if ($needle !== '' && (str_contains($name, $needle) || str_contains($needle, $name))) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private function isReservationMaintenanceEnabled(): bool
