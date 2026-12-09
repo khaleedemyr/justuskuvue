@@ -72,7 +72,7 @@ return [
         ), static fn ($id) => $id > 0)),
         'hidden_outlet_names' => array_values(array_filter(array_map(
             static fn ($name) => strtolower(trim((string) $name)),
-            explode(',', (string) env('JUSTUS_WEB_HIDDEN_OUTLET_NAMES', 'Justus Steakhouse Cibubur'))
+            explode(',', (string) env('JUSTUS_WEB_HIDDEN_OUTLET_NAMES', ''))
         ))),
     ],
 
